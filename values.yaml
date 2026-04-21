@@ -1,0 +1,228 @@
+
+## Install Prometheus Operator CRDs
+#
+# Данный параметр в true отрабатывает(скорее всего т.к. уже crd созданы ранее)
+# Нужно применить как:
+# kubectl apply --server-side -f kube-prometheus-stack/charts/crds/ --force-conflicts
+# --server-side - внесет изменения в уже существующщие crd
+# --force-conflicts - понятно, что ожидается конфлик, так что доверяем новым изменениям
+crds:
+  enabled: false
+
+## Create default rules for monitoring the cluster
+# Правила которые висят на странице <url prometheus>:<port>/rules 
+# позволяют быстро посмотреть текущее состояние кластера ;)
+defaultRules:
+  create: false
+
+## Deploy a Prometheus instance
+##
+prometheus:
+  enabled: true
+
+  ## Configuration for Prometheus service
+  ##
+  service:
+
+    ## Port to expose on each node
+    ## Only used if service.type is 'NodePort'
+    ##
+    nodePort: 32001
+
+    ## Service type
+    ##
+    type: NodePort
+
+  ## Settings affecting prometheusSpec
+  ## ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#prometheusspec
+  ##
+  prometheusSpec:
+    ## Image of Prometheus.
+    ##
+    image:
+      registry: onecoll-infra.binary.alfabank.ru
+    
+    # отключить проверку установки сервис мониторов из helm
+    serviceMonitorSelectorNilUsesHelmValues: false
+
+    # отключить проверку установки под мониторов из helm
+    podMonitorSelectorNilUsesHelmValues: false
+
+    # отключаем проверку для scrapeConfig из helm
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    ## External labels to add to any time series or alerts when communicating with external systems
+    ## Имя стенда, где разворачиваем
+    externalLabels:
+      stand: ISCA-preProd
+
+    ## How long to retain metrics
+    ## Сколько храним метрики
+    retention: 1d
+
+    ## Maximum size of metrics
+    ## Какой максимальный объем могут занимать собранные метрики
+    retentionSize: "1024MB"
+
+    ## The remote_write spec configuration for Prometheus.
+    ## ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#remotewritespec
+    # Куда пересылаем метрики для долгосрочного хранения
+    # Необходимо раскомментировать при необходимости
+    # remoteWrite:
+    #  - url: http://[server]:8428/api/v1/write
+    
+
+## Using default values from https://github.com/grafana/helm-charts/blob/main/charts/grafana/values.yaml
+##
+## Включаем только на preProd
+grafana:
+  enabled: true
+  
+  image:
+  # -- The Docker registry
+    registry: docker-hub.binary.alfabank.ru
+  sidecar:
+    image:
+      registry: onecoll-infra.binary.alfabank.ru
+
+  testFramework:
+    enabled: false
+  downloadDashboardsImage:
+
+    # -- The Docker registry
+    registry: docker-hub.binary.alfabank.ru
+  initChownData:
+    ## If false, data ownership will not be reset at startup
+    ## This allows the grafana-server to be run with an arbitrary user
+    ##
+    enabled: false
+
+# настройки из kube-prometheus-stack/charts/grafana
+  service:
+    enabled: true
+
+    ## Port to expose on each node
+    ## Only used if service.type is 'NodePort'
+    ##
+    nodePort: 32000
+
+    ## Service type
+    ##
+    type: NodePort
+
+## Configuration for alertmanager
+## ref: https://prometheus.io/docs/alerting/alertmanager/
+##
+alertmanager:
+
+  ## Deploy alertmanager
+  ##
+  enabled: false
+  alertmanagerSpec:
+
+    ## Image of Alertmanager
+    ##
+    image:
+      registry: onecoll-infra.binary.alfabank.ru
+
+## Flag to disable all the kubernetes component scrapers
+##
+kubernetesServiceMonitors:
+  enabled: true
+
+## Component scraping the kube api server
+##
+kubeApiServer:
+  enabled: true
+
+## Component scraping the kubelet and kubelet-hosted cAdvisor
+##
+kubelet:
+  enabled: true
+
+## Component scraping the kube controller manager
+##
+kubeControllerManager:
+  enabled: true
+
+## Component scraping coreDns. Use either this or kubeDns
+##
+coreDns:
+  enabled: true
+
+## Component scraping kubeDns. Use either this or coreDns
+##
+kubeDns:
+  enabled: false
+
+## Component scraping etcd
+##
+kubeEtcd:
+  enabled: true
+
+## Component scraping kube scheduler
+##
+kubeScheduler:
+  enabled: true
+
+## Component scraping kube proxy
+##
+kubeProxy:
+  enabled: true
+
+## Component scraping kube state metrics
+##
+kubeStateMetrics:
+  enabled: true
+kube-state-metrics:
+  image:
+    registry: onecoll-infra.binary.alfabank.ru
+  global:
+    #
+    # Allow parent charts to override registry hostname
+    imageRegistry: onecoll-infra.binary.alfabank.ru
+
+## Deploy node exporter as a daemonset to all nodes
+##
+nodeExporter:
+  enabled: true
+prometheus-node-exporter:
+  image:
+    registry: onecoll-infra.binary.alfabank.ru
+  global:
+    #
+    # Allow parent charts to override registry hostname
+    imageRegistry: onecoll-infra.binary.alfabank.ru
+
+  prometheus:
+    monitor:      
+      ## MetricRelabelConfigs to apply to samples after scraping, but before ingestion.
+      ## ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#relabelconfig
+      ##
+      relabelings:
+        - action: replace
+          regex: (.+).moscow.alfaintra.net;(\d+)
+          replacement: $1:$2
+          sourceLabels:
+          - __meta_kubernetes_endpoint_node_name
+          - __meta_kubernetes_pod_container_port_number
+          targetLabel: instance
+## Manages Prometheus and Alertmanager components
+##
+prometheusOperator:
+  enabled: true
+  admissionWebhooks:
+    ## The default timeoutSeconds is 10 and the maximum value is 30.
+    enabled: false
+  tls:
+    enabled: false
+  image:
+    registry: onecoll-infra.binary.alfabank.ru
+  prometheusConfigReloader:
+    image:
+      registry: onecoll-infra.binary.alfabank.ru
+
+  ## Number of old replicasets to retain ##
+  ## The default value is 10, 0 will garbage-collect old replicasets ##
+  revisionHistoryLimit: 3
+
